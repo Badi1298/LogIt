@@ -12,7 +12,8 @@
     "test": "vitest run",
     "format": "biome format --write",
     "lint": "biome lint",
-    "check": "biome check"
+    "check": "biome check",
+    "db:push": "drizzle-kit push"
   },
   "dependencies": {
     "@faker-js/faker": "^10.3.0",

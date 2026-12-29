@@ -17,6 +17,10 @@ To build this application for production:
 npm run build
 ```
 
+## Database
+
+After changing `src/db/schema.ts`, run `npm run db:push` to apply the changes directly to the database in `DATABASE_URL` (there are no migration files). Read its prompts carefully, since renaming or removing a column can delete data.
+
 ## Testing
 
 This project uses [Vitest](https://vitest.dev/) for testing. You can run the tests with:
