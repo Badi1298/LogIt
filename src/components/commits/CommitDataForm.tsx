@@ -2,12 +2,20 @@
 
 import { formOptions, useForm } from "@tanstack/react-form";
 import { useServerFn } from "@tanstack/react-start";
+import { addDays, format, startOfWeek, subWeeks } from "date-fns";
 import { useEffect, useState } from "react";
+
 import {
 	analyzeWeeklyCommits,
 	fetchGitHistory,
+	selectFolder,
 } from "#/utils/commits.functions";
-import { FetchCommitsInputSchema, type WeeklyReport } from "#/utils/schema";
+import { checkExistingAnalysis } from "#/utils/db.functions";
+import {
+	type FetchCommitsInput,
+	FetchCommitsInputSchema,
+	type WeeklyReport,
+} from "#/utils/schema";
 import { Button } from "../ui/button";
 import {
 	Card,
@@ -26,7 +34,10 @@ import {
 import { Input } from "../ui/input";
 
 interface CommitDataFormProps {
-	onAnalysisComplete?: (analysis: WeeklyReport) => void;
+	onAnalysisComplete?: (
+		analysis: WeeklyReport,
+		formData: FetchCommitsInput,
+	) => void;
 }
 
 function DynamicAnalyzingText() {
@@ -51,10 +62,17 @@ function DynamicAnalyzingText() {
 export function CommitDataForm({ onAnalysisComplete }: CommitDataFormProps) {
 	const fetchGitHistoryFn = useServerFn(fetchGitHistory);
 	const analyzeWeeklyCommitsFn = useServerFn(analyzeWeeklyCommits);
+	const checkExistingAnalysisFn = useServerFn(checkExistingAnalysis);
+	const selectFolderFn = useServerFn(selectFolder);
 
 	const [loadingState, setLoadingState] = useState<
-		"idle" | "fetching" | "analyzing"
+		"idle" | "fetching" | "analyzing" | "checkingDB"
 	>("idle");
+
+	const prevWeekMonday = startOfWeek(subWeeks(new Date(), 1), {
+		weekStartsOn: 1,
+	});
+	const prevWeekFriday = addDays(prevWeekMonday, 4);
 
 	const formOpts = formOptions({
 		validators: {
@@ -62,12 +80,22 @@ export function CommitDataForm({ onAnalysisComplete }: CommitDataFormProps) {
 		},
 		defaultValues: {
 			repoPath: "",
-			sinceDate: new Date("2026-06-09").toISOString().split("T")[0], // Default to 7 days ago
-			untilDate: new Date("2026-07-16").toISOString().split("T")[0], // Default to today
+			sinceDate: format(prevWeekMonday, "yyyy-MM-dd"),
+			untilDate: format(prevWeekFriday, "yyyy-MM-dd"),
 			authorEmail: "serban.david@flowmatters.com",
 		},
 		onSubmit: async ({ value }) => {
 			try {
+				setLoadingState("checkingDB");
+				const dbResult = await checkExistingAnalysisFn({ data: value });
+
+				if (dbResult?.success && dbResult.analysis) {
+					if (onAnalysisComplete) {
+						onAnalysisComplete(JSON.parse(dbResult.analysis), value);
+					}
+					return;
+				}
+
 				setLoadingState("fetching");
 				const gitResult = await fetchGitHistoryFn({ data: value });
 
@@ -78,7 +106,7 @@ export function CommitDataForm({ onAnalysisComplete }: CommitDataFormProps) {
 					});
 
 					if (aiResult?.analysis && onAnalysisComplete) {
-						onAnalysisComplete(JSON.parse(aiResult.analysis));
+						onAnalysisComplete(JSON.parse(aiResult.analysis), value);
 					}
 				} else {
 					console.error("Error fetching git history");
@@ -117,15 +145,34 @@ export function CommitDataForm({ onAnalysisComplete }: CommitDataFormProps) {
 								return (
 									<Field data-invalid={isInvalid}>
 										<FieldLabel htmlFor={field.name}>Repo Path</FieldLabel>
-										<Input
-											id={field.name}
-											name={field.name}
-											value={field.state.value}
-											onBlur={field.handleBlur}
-											onChange={(e) => field.handleChange(e.target.value)}
-											aria-invalid={isInvalid}
-											placeholder="e.g., /absolute/path/to/repo"
-										/>
+										<div className="flex gap-2">
+											<Input
+												id={field.name}
+												name={field.name}
+												value={field.state.value}
+												onBlur={field.handleBlur}
+												onChange={(e) => field.handleChange(e.target.value)}
+												aria-invalid={isInvalid}
+												placeholder="e.g., /absolute/path/to/repo"
+												className="flex-1"
+											/>
+											<Button
+												type="button"
+												variant="outline"
+												onClick={async () => {
+													try {
+														const result = await selectFolderFn();
+														if (result?.success && result.path) {
+															field.handleChange(result.path);
+														}
+													} catch (err) {
+														console.error(err);
+													}
+												}}
+											>
+												Browse
+											</Button>
+										</div>
 										{isInvalid && (
 											<FieldError errors={field.state.meta.errors} />
 										)}
@@ -204,15 +251,22 @@ export function CommitDataForm({ onAnalysisComplete }: CommitDataFormProps) {
 							}}
 						</form.Field>
 						<Field>
-							<Button type="submit" disabled={loadingState !== "idle"}>
-								{loadingState === "idle" && "Submit"}
-								{loadingState === "fetching" &&
-									"Extracting local Git history..."}
-								{loadingState === "analyzing" && <DynamicAnalyzingText />}
-							</Button>
-							<FieldDescription className="text-center">
-								Your input will be validated and processed upon submission.
-							</FieldDescription>
+							<div className="flex flex-col gap-2">
+								<Button
+									type="submit"
+									disabled={loadingState !== "idle"}
+									className="w-full"
+								>
+									{loadingState === "idle" && "Submit"}
+									{loadingState === "fetching" &&
+										"Extracting local Git history..."}
+									{loadingState === "analyzing" && <DynamicAnalyzingText />}
+									{loadingState === "checkingDB" && "Checking Database..."}
+								</Button>
+								<FieldDescription className="text-center">
+									Your input will be validated and processed upon submission.
+								</FieldDescription>
+							</div>
 						</Field>
 					</FieldGroup>
 				</form>

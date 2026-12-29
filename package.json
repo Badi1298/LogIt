@@ -12,7 +12,8 @@
     "test": "vitest run",
     "format": "biome format --write",
     "lint": "biome lint",
-    "check": "biome check"
+    "check": "biome check",
+    "db:push": "drizzle-kit push"
   },
   "dependencies": {
     "@faker-js/faker": "^10.3.0",
@@ -44,6 +45,7 @@
     "better-auth": "^1.6.10",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "date-fns": "^4.4.0",
     "dotenv": "^17.4.2",
     "drizzle-orm": "^0.45.2",
     "highlight.js": "^11.11.1",
@@ -52,7 +54,7 @@
     "radix-ui": "^1.4.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "simple-git": "^3.36.0",
+    "simple-git": "^4.3.0",
     "streamdown": "^2.3.0",
     "tailwind-merge": "^3.0.2",
     "tailwindcss": "^4.1.18",
@@ -84,5 +86,13 @@
       "esbuild",
       "lightningcss"
     ]
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.4"
+    },
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.6"
+    }
   }
 }
